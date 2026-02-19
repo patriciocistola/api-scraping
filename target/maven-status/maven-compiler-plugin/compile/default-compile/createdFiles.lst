@@ -1,0 +1,4 @@
+com\example\scraping\controller\ProductoController.class
+com\example\scraping\service\ScrapingService.class
+com\example\scraping\model\Producto.class
+com\example\scraping\ScrapingApiApplication.class
