@@ -21,7 +21,7 @@ public class ShopifyService {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final String shopUrl = "https://vibra-9191.myshopify.com";
-    private final String accessToken = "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";
+    private final String accessToken = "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";
 
     public long crearProductoConImagenAdjunta(String nombre, String precio, String imagenUrl) {
 
@@ -34,6 +34,7 @@ public class ShopifyService {
 
         Map<String, Object> product = new HashMap<>();
         product.put("title", nombre);
+        product.put("status", "active"); // 👈 Asegura que el producto esté activo y visible
         product.put("variants", List.of(variant));
 
         // Subimos la imagen a Shopify (attachment) para evitar links rotos/hotlinking
@@ -51,18 +52,26 @@ public class ShopifyService {
 
         HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
 
-        ResponseEntity<String> response = restTemplate.postForEntity(url, request, String.class);
-        return extractProductId(response.getBody());
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, request, String.class);
+            long newId = extractProductId(response.getBody());
+            System.out.println("✅ Producto creado en Shopify con ID: " + newId);
+            return newId;
+        } catch (Exception e) {
+            System.err.println("❌ Error al crear producto en Shopify: " + e.getMessage());
+            return 0;
+        }
     }
 
     public void actualizarProductoYPrecio(long productId, String nombre, String precio) {
-        // 1) actualizar título
+        // 1) actualizar título y estado
         String urlProduct = shopUrl + "/admin/api/2024-01/products/" + productId + ".json";
         HttpHeaders headers = shopifyHeaders();
 
         Map<String, Object> product = new HashMap<>();
         product.put("id", productId);
         product.put("title", nombre);
+        product.put("status", "active"); // 👈 Aseguramos que se active si estaba en draft
 
         Map<String, Object> body = new HashMap<>();
         body.put("product", product);
@@ -147,15 +156,37 @@ public class ShopifyService {
 
     private String downloadAsBase64(String imageUrl) {
         try {
+            if (imageUrl == null || imageUrl.isBlank()) return null;
+            
+            // Forzar HTTPS para evitar el 301 de TiendaNube
+            if (imageUrl.startsWith("http://")) {
+                imageUrl = imageUrl.replace("http://", "https://");
+            }
+
             HttpHeaders headers = new HttpHeaders();
-            headers.set("User-Agent", "Mozilla/5.0");
+            headers.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            headers.set("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
+            
             RequestEntity<Void> req = new RequestEntity<>(headers, HttpMethod.GET, URI.create(imageUrl));
             ResponseEntity<byte[]> resp = imageClient.exchange(req, byte[].class);
+            
+            // Si aún así hay una redirección, intentamos una vez más con la nueva URL
+            if (resp.getStatusCode() == HttpStatus.MOVED_PERMANENTLY || resp.getStatusCode() == HttpStatus.FOUND) {
+                String newUrl = resp.getHeaders().getLocation().toString();
+                System.out.println("↪️ Siguiendo redirección a: " + newUrl);
+                req = new RequestEntity<>(headers, HttpMethod.GET, URI.create(newUrl));
+                resp = imageClient.exchange(req, byte[].class);
+            }
+
             if (!resp.getStatusCode().is2xxSuccessful() || resp.getBody() == null || resp.getBody().length == 0) {
+                System.err.println("❌ Error al descargar imagen (Status: " + resp.getStatusCode() + "): " + imageUrl);
                 return null;
             }
+            
+            System.out.println("🖼️ Imagen descargada correctamente: " + imageUrl + " (" + resp.getBody().length + " bytes)");
             return Base64.getEncoder().encodeToString(resp.getBody());
         } catch (Exception e) {
+            System.err.println("❌ Excepción descargando imagen [" + imageUrl + "]: " + e.getMessage());
             return null;
         }
     }

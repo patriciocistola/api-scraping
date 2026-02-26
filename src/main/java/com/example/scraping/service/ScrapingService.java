@@ -30,13 +30,24 @@ ShopifyService shopifyService;
 
         List<Producto> productos = new ArrayList<>();
 
-        Document doc = Jsoup.connect(URL)
-                .userAgent("Mozilla/5.0")
-                .timeout(10000)
-                .get();
+        Document doc = null;
+        int retries = 3;
+        while (retries > 0) {
+            try {
+                doc = Jsoup.connect(URL)
+                        .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                        .timeout(30000) // Aumentado a 30 segundos
+                        .get();
+                break;
+            } catch (IOException e) {
+                retries--;
+                if (retries == 0) throw e;
+                try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+            }
+        }
 
         // Selector real según estructura del sitio
-        Elements items = doc.select("div.js-item-container");  // 👈 este es el cambio clave
+        Elements items = doc.select("div.js-item-container");
 
         for (Element item : items) {
 
@@ -46,28 +57,42 @@ ShopifyService shopifyService;
                 urlOrigen = link.attr("abs:href").trim();
             }
 
-            //Element img = item.select("img").first();
-
+            // Volver a obtener la imagen de alta calidad desde el detalle
             String imagen = "";
-
             if (!urlOrigen.isEmpty()) {
-
                 try {
-
+                    // Pequeña pausa para no saturar el servidor y evitar timeouts
+                    Thread.sleep(500);
+                    
                     Document detalle = Jsoup.connect(urlOrigen)
-                            .userAgent("Mozilla/5.0")
+                            .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
                             .timeout(10000)
                             .get();
 
                     Element imgDetalle = detalle.select("meta[property=og:image]").first();
-
                     if (imgDetalle != null) {
-                        imagen = imgDetalle.attr("content");
+                        imagen = imgDetalle.attr("abs:content");
                     }
-
                 } catch (Exception e) {
-                    System.out.println("Error cargando imagen detalle: " + urlOrigen);
+                    System.err.println("⚠️ Error obteniendo imagen de detalle para: " + urlOrigen);
                 }
+            }
+
+            // Fallback: si el detalle no tiene og:image, intentar con la del listado
+            if (imagen.isEmpty()) {
+                Element imgElement = item.select("img.js-item-image, img.product-image, img").first();
+                if (imgElement != null) {
+                    imagen = imgElement.hasAttr("data-src") ? imgElement.attr("abs:data-src") : imgElement.attr("abs:src");
+                }
+            }
+
+            // Limpieza final de la URL de la imagen
+            if (imagen.startsWith("//")) {
+                imagen = "https:" + imagen;
+            } else if (imagen.startsWith("/") && !imagen.isEmpty()) {
+                imagen = "https://www.suplementacionlaplata.com" + imagen;
+            } else if (imagen.startsWith("http://")) {
+                imagen = imagen.replace("http://", "https://");
             }
 
             // Texto completo del item, usado como fallback para nombre y precio
@@ -135,20 +160,50 @@ ShopifyService shopifyService;
 
             // Fallback: si no se encontró con los selectores anteriores, buscar un monto con $
             if (precioTexto.isEmpty()) {
-                Matcher matcher = Pattern.compile("\\$\\s*[0-9\\.]+,[0-9]{2}").matcher(textoItem);
+                // Regex más flexible: busca $ seguido de números, puntos y opcionalmente coma y centavos
+                Matcher matcher = Pattern.compile("\\$\\s*([0-9\\.\\,]+)").matcher(textoItem);
                 if (matcher.find()) {
-                    precioTexto = matcher.group();
+                    precioTexto = matcher.group(1);
                 }
             }
 
             // Normalizar precio a formato numérico simple (ej: 17600.00)
             String precio = "";
             if (!precioTexto.isEmpty()) {
-                precio = precioTexto
-                        .replace("$", "")
-                        .replace(".", "")
-                        .replace(",", ".")
-                        .trim();
+                // Eliminar todo lo que no sea número o coma/punto decimal
+                String limpio = precioTexto.replaceAll("[^0-9\\,\\.]", "");
+                
+                // Si hay puntos y comas, asumimos que el último es el decimal
+                if (limpio.contains(",") && limpio.contains(".")) {
+                    if (limpio.lastIndexOf(",") > limpio.lastIndexOf(".")) {
+                        limpio = limpio.replace(".", "").replace(",", ".");
+                    } else {
+                        limpio = limpio.replace(",", "");
+                    }
+                } else if (limpio.contains(",")) {
+                    // Si solo hay coma, podría ser decimal o separador de miles. 
+                    // En AR suele ser decimal si tiene 2 dígitos después.
+                    if (limpio.length() - limpio.lastIndexOf(",") == 3) {
+                        limpio = limpio.replace(".", "").replace(",", ".");
+                    } else {
+                        limpio = limpio.replace(",", "");
+                    }
+                } else if (limpio.contains(".")) {
+                    // Si solo hay punto, y tiene 3 dígitos después, es miles.
+                    if (limpio.length() - limpio.lastIndexOf(".") == 4) {
+                        limpio = limpio.replace(".", "");
+                    }
+                }
+                precio = limpio;
+            }
+
+            if (nombre.isEmpty()) {
+                System.out.println("⚠️ Saltando producto por nombre vacío. URL: " + urlOrigen);
+                continue;
+            }
+            
+            if (precio.isEmpty()) {
+                System.out.println("⚠️ Saltando producto por precio vacío: " + nombre);
             }
 
             String baseUrl = "https://www.suplementacionlaplata.com";
