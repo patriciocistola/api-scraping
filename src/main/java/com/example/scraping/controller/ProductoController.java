@@ -3,6 +3,7 @@ package com.example.scraping.controller;
 import com.example.scraping.model.Producto;
 import com.example.scraping.service.ScrapingService;
 import com.example.scraping.service.ShopifyService;
+import com.example.scraping.service.ShopifySyncService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,22 +24,17 @@ public class ProductoController {
     @Autowired
     ShopifyService shopifyService;
 
+    private final ShopifySyncService shopifySyncService;
     private final ScrapingService scrapingService;
 
-    public ProductoController(ScrapingService scrapingService) {
+    public ProductoController(ScrapingService scrapingService, ShopifySyncService shopifySyncService) {
         this.scrapingService = scrapingService;
+        this.shopifySyncService = shopifySyncService;
     }
 
     @PostMapping("/sync-shopify")
-    public String sincronizar() throws IOException {
-
-        List<Producto> productos = scrapingService.obtenerProductos();
-
-        for (Producto p : productos) {
-            shopifyService.crearProducto(p.getNombre(), p.getPrecio(), p.getImagen());
-        }
-
-        return "Productos sincronizados";
+    public ShopifySyncService.SyncSummary sincronizar() throws IOException {
+        return shopifySyncService.syncIncremental();
     }
 
 

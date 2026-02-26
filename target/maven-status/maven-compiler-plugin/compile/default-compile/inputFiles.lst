@@ -5,4 +5,6 @@ C:\Users\patri\OneDrive\Documentos\DESA\scraping-api\src\main\java\com\example\s
 C:\Users\patri\OneDrive\Documentos\DESA\scraping-api\src\main\java\com\example\scraping\controller\ShopifyController.java
 C:\Users\patri\OneDrive\Documentos\DESA\scraping-api\src\main\java\com\example\scraping\model\Producto.java
 C:\Users\patri\OneDrive\Documentos\DESA\scraping-api\src\main\java\com\example\scraping\service\ShopifyService.java
+C:\Users\patri\OneDrive\Documentos\DESA\scraping-api\src\main\java\com\example\scraping\service\ShopifySyncService.java
 C:\Users\patri\OneDrive\Documentos\DESA\scraping-api\src\main\java\com\example\scraping\controller\ProductoController.java
+C:\Users\patri\OneDrive\Documentos\DESA\scraping-api\src\main\java\com\example\scraping\service\ShopifySyncStore.java
