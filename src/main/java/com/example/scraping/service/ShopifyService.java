@@ -21,7 +21,7 @@ public class ShopifyService {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final String shopUrl = "https://vibra-9191.myshopify.com";
-    private final String accessToken = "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";
+    private final String accessToken = System.getenv("SHOPIFY_ACCESS_TOKEN");
 
     public long crearProductoConImagenAdjunta(String nombre, String precio, String imagenUrl) {
 
